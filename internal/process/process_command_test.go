@@ -218,6 +218,30 @@ func TestProcessCommand_StartStop(t *testing.T) {
 	}
 }
 
+func TestProcessCommand_ReadySoonAfterUpstreamListens(t *testing.T) {
+	skipIfNoSimpleResponder(t)
+	if runtime.GOOS == "windows" {
+		t.Skip("needs sh to delay the upstream start")
+	}
+
+	// The upstream starts listening about 400ms after launch. Polling the
+	// health endpoint once a second would only see it after about 1.25s.
+	inner, port := simpleResponderCmd(t, "-silent")
+	p := newProcessCommand(t, config.ModelConfig{
+		Cmd:                fmt.Sprintf("sh -c 'sleep 0.4; exec %s'", inner),
+		Proxy:              fmt.Sprintf("http://127.0.0.1:%d", port),
+		CheckEndpoint:      "/health",
+		HealthCheckTimeout: 10,
+	})
+	t.Cleanup(func() { p.Stop(testStopTimeout) })
+
+	start := time.Now()
+	runAsync(t, p)
+	if elapsed := time.Since(start); elapsed > 900*time.Millisecond {
+		t.Errorf("ready after %v, want under 900ms", elapsed)
+	}
+}
+
 func TestProcessCommand_Run_Idempotent(t *testing.T) {
 	skipIfNoSimpleResponder(t)
 
