@@ -23,6 +23,11 @@ import (
 
 var ErrStartAborted = fmt.Errorf("aborted")
 
+// healthCheckPollInterval is the pause between health checks while a model
+// loads. A one second pause added half a second on average, and up to a full
+// second, between the upstream listening and the process being ready.
+const healthCheckPollInterval = 100 * time.Millisecond
+
 // healthCheckKey marks requests issued by the health check loop, which polls
 // the upstream through the same reverse proxy. Their failures are the expected
 // shape of a model still booting, so they must not be logged as proxy errors.
@@ -653,7 +658,7 @@ func (p *ProcessCommand) doStart(startCtx context.Context, healthCheckTimeout ti
 			return abort(ErrStartAborted)
 		case <-cmdDone:
 			return prematureExit()
-		case <-time.After(time.Second):
+		case <-time.After(healthCheckPollInterval):
 		}
 	}
 
